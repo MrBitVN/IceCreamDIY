@@ -235,6 +235,7 @@ private class SlicingMinigameRenderer(
 
     private var programId = 0
     private var uMVPHandle = 0
+    private var uModelHandle = 0
     private var uColorHandle = 0
     private var uLightDirHandle = 0
 
@@ -258,6 +259,7 @@ private class SlicingMinigameRenderer(
 
         programId = MinigameGlShader.createLitProgram()
         uMVPHandle = GLES30.glGetUniformLocation(programId, "uMVPMatrix")
+        uModelHandle = GLES30.glGetUniformLocation(programId, "uModelMatrix")
         uColorHandle = GLES30.glGetUniformLocation(programId, "uColor")
         uLightDirHandle = GLES30.glGetUniformLocation(programId, "uLightDir")
 
@@ -736,6 +738,7 @@ private class SlicingMinigameRenderer(
     private fun drawMesh(mesh: ConeMesh, color: FloatArray) {
         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
         GLES30.glUniformMatrix4fv(uMVPHandle, 1, false, mvpMatrix, 0)
+        GLES30.glUniformMatrix4fv(uModelHandle, 1, false, modelMatrix, 0)
         GLES30.glUniform4fv(uColorHandle, 1, color, 0)
 
         val floatsPerVertex = if (mesh === boxMesh || mesh === tabletopMesh) 6 else 8
@@ -792,6 +795,7 @@ private class BlenderMinigameRenderer : GLSurfaceView.Renderer {
 
     private var programId = 0
     private var uMVPHandle = 0
+    private var uModelHandle = 0
     private var uColorHandle = 0
     private var uLightDirHandle = 0
 
@@ -814,6 +818,7 @@ private class BlenderMinigameRenderer : GLSurfaceView.Renderer {
 
         programId = MinigameGlShader.createLitProgram()
         uMVPHandle = GLES30.glGetUniformLocation(programId, "uMVPMatrix")
+        uModelHandle = GLES30.glGetUniformLocation(programId, "uModelMatrix")
         uColorHandle = GLES30.glGetUniformLocation(programId, "uColor")
         uLightDirHandle = GLES30.glGetUniformLocation(programId, "uLightDir")
 
@@ -945,6 +950,7 @@ private class BlenderMinigameRenderer : GLSurfaceView.Renderer {
     private fun drawMesh(mesh: ConeMesh, color: FloatArray) {
         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
         GLES30.glUniformMatrix4fv(uMVPHandle, 1, false, mvpMatrix, 0)
+        GLES30.glUniformMatrix4fv(uModelHandle, 1, false, modelMatrix, 0)
         GLES30.glUniform4fv(uColorHandle, 1, color, 0)
 
         val floatsPerVertex = if (mesh === boxMesh || mesh === floorMesh) 6 else 8
@@ -970,9 +976,10 @@ private object MinigameGlShader {
         layout(location = 0) in vec4 aPosition;
         layout(location = 1) in vec3 aNormal;
         uniform mat4 uMVPMatrix;
+        uniform mat4 uModelMatrix;
         out vec3 vNormal;
         void main() {
-            vNormal = aNormal;
+            vNormal = mat3(uModelMatrix) * aNormal;
             gl_Position = uMVPMatrix * aPosition;
         }
     """
@@ -986,10 +993,14 @@ private object MinigameGlShader {
         void main() {
             vec3 norm = normalize(vNormal);
             vec3 light = normalize(uLightDir);
-            float diff = max(dot(norm, light), 0.0);
-            float rim = pow(1.0 - max(dot(norm, vec3(0.0, 0.4, 0.9)), 0.0), 2.5) * 0.14;
-            vec3 lit = uColor.rgb * (0.56 + 0.44 * diff) + vec3(rim);
-            fragColor = vec4(min(lit, vec3(1.0)), uColor.a);
+            float halfLambert = dot(norm, light) * 0.5 + 0.5;
+            float diffuse = 0.58 + 0.42 * halfLambert;
+            vec3 viewDir = normalize(vec3(0.0, 0.7, 0.7));
+            vec3 halfVec = normalize(light + viewDir);
+            float spec = pow(max(dot(norm, halfVec), 0.0), 26.0) * 0.18;
+            float rim = pow(1.0 - max(dot(norm, viewDir), 0.0), 2.8) * 0.14;
+            vec3 lit = uColor.rgb * diffuse + vec3(1.0, 0.96, 0.98) * (spec + rim);
+            fragColor = vec4(clamp(lit, 0.0, 1.0), uColor.a);
         }
     """
 

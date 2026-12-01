@@ -164,6 +164,7 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
 
     // Uniform handles
     private var uMVPMatrixHandle = 0
+    private var uModelMatrixHandle = 0
     private var uColorHandle = 0
     private var uLightPosHandle = 0
     private var aPositionHandle = 0
@@ -175,6 +176,7 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
     private var wA_NormalHandle = 0
 
     private var sU_MVPMatrixHandle = 0
+    private var sU_ModelMatrixHandle = 0
     private var sU_LightPosHandle = 0
     private var sA_PositionHandle = 0
     private var sA_NormalHandle = 0
@@ -202,6 +204,8 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
 
     // Customer & Shop Meshes
     private lateinit var boxMesh: ConeMesh
+    private lateinit var customerSphereMesh: ConeMesh
+    private lateinit var customerCapsuleMesh: ConeMesh
     private lateinit var wallPlaneMesh: ConeMesh
     private lateinit var dollarBillMesh: ConeMesh
 
@@ -228,7 +232,11 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
     private val leverSilverColor = floatArrayOf(0.88f, 0.90f, 0.92f, 1.0f)
     private val counterPinkColor = floatArrayOf(1.0f, 0.44f, 0.62f, 1.0f)
     private val counterTrimColor = floatArrayOf(1.0f, 0.92f, 0.95f, 1.0f)
-    private val sunglassesColor = floatArrayOf(0.12f, 0.12f, 0.14f, 1.0f)
+    private val sunglassesColor = floatArrayOf(0.14f, 0.14f, 0.18f, 1.0f)
+    private val cheekBlushColor = floatArrayOf(1.0f, 0.58f, 0.68f, 1.0f)
+    private val eyeDarkColor = floatArrayOf(0.12f, 0.12f, 0.16f, 1.0f)
+    private val smileColor = floatArrayOf(0.85f, 0.34f, 0.44f, 1.0f)
+    private val collarColor = floatArrayOf(0.98f, 0.98f, 0.98f, 1.0f)
     private val dollarColor = floatArrayOf(0.34f, 0.74f, 0.44f, 1.0f)
     private val extraConeColor = floatArrayOf(0.88f, 0.74f, 0.52f, 1.0f)
     private val mainConeColor = floatArrayOf(0.92f, 0.78f, 0.56f, 1.0f)
@@ -279,6 +287,8 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
 
         // Customer & Environment geometry
         boxMesh = CustomerGenerator.createBoxMesh(1f, 1f, 1f)
+        customerSphereMesh = CustomerGenerator.createEllipsoidMesh(0.5f, 0.5f, 0.5f, stacks = 16, slices = 22)
+        customerCapsuleMesh = CustomerGenerator.createCapsuleMesh(radius = 0.5f, cylinderHeight = 1.0f, slices = 20, capRings = 7)
         wallPlaneMesh = ShopEnvironmentGenerator.createPlaneMesh(5.0f, 5.0f)
         dollarBillMesh = CustomerGenerator.createDollarBillMesh()
 
@@ -432,99 +442,202 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
         val variant = CustomerGenerator.VARIANTS[customerVariant % CustomerGenerator.VARIANTS.size]
 
         val cx = 0.0f
-        val cy = -0.15f
+        val cy = -0.15f + (if (isThumbsUp) sin(customerAnimTime * 4.5f) * 0.015f else 0f)
         val cz = -0.55f
 
-        // Torso
+        // Smooth Rounded Capsule Torso
         Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.translateM(modelMatrix, 0, cx, cy, cz)
-        Matrix.scaleM(modelMatrix, 0, 0.58f, 0.65f, 0.28f)
-        drawMesh(boxMesh, programId, variant.shirtColor)
+        Matrix.translateM(modelMatrix, 0, cx, cy - 0.04f, cz)
+        Matrix.scaleM(modelMatrix, 0, 0.56f, 0.38f, 0.34f)
+        drawMesh(customerCapsuleMesh, programId, variant.shirtColor)
 
-        // Inner shirt (if applicable)
+        // Inner shirt / jacket front (rounded capsule)
         if (variant.innerShirtColor != null) {
             Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, cx, cy + 0.02f, cz + 0.01f)
-            Matrix.scaleM(modelMatrix, 0, 0.26f, 0.55f, 0.29f)
-            drawMesh(boxMesh, programId, variant.innerShirtColor)
+            Matrix.translateM(modelMatrix, 0, cx, cy - 0.01f, cz + 0.04f)
+            Matrix.scaleM(modelMatrix, 0, 0.24f, 0.33f, 0.29f)
+            drawMesh(customerCapsuleMesh, programId, variant.innerShirtColor)
+        } else {
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, cx, cy + 0.26f, cz + 0.01f)
+            Matrix.scaleM(modelMatrix, 0, 0.25f, 0.08f, 0.21f)
+            drawMesh(customerSphereMesh, programId, collarColor)
         }
 
-        // Neck
+        // Smooth Neck
         Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.translateM(modelMatrix, 0, cx, cy + 0.38f, cz)
-        Matrix.scaleM(modelMatrix, 0, 0.16f, 0.16f, 0.16f)
-        drawMesh(boxMesh, programId, variant.skinColor)
+        Matrix.translateM(modelMatrix, 0, cx, cy + 0.35f, cz)
+        Matrix.scaleM(modelMatrix, 0, 0.14f, 0.14f, 0.14f)
+        drawMesh(customerCapsuleMesh, programId, variant.skinColor)
 
         // Head animation offsets (happy nod for 3 stars, sad droop for < 3)
         val headBobY = if (isThumbsUp) sin(customerAnimTime * 7.0f) * 0.025f else -0.04f
-        val headPitch = if (isThumbsUp) sin(customerAnimTime * 7.0f) * 10.0f else 22.0f
+        val headPitch = if (isThumbsUp) sin(customerAnimTime * 7.0f) * 10.0f else 20.0f
         val headYaw = if (isThumbsUp) 0.0f else sin(customerAnimTime * 3.5f) * 8.0f
 
-        // Head
-        Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.translateM(modelMatrix, 0, cx, cy + 0.62f + headBobY, cz)
-        Matrix.rotateM(modelMatrix, 0, headPitch, 1f, 0f, 0f)
-        Matrix.rotateM(modelMatrix, 0, headYaw, 0f, 1f, 0f)
-        Matrix.scaleM(modelMatrix, 0, 0.36f, 0.40f, 0.32f)
-        drawMesh(boxMesh, programId, variant.skinColor)
+        val hx = cx
+        val hy = cy + 0.59f + headBobY
+        val hz = cz
 
-        // Hair Top
+        // Smooth Rounded Head
         Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.translateM(modelMatrix, 0, cx, cy + 0.78f + headBobY, cz)
+        Matrix.translateM(modelMatrix, 0, hx, hy, hz)
         Matrix.rotateM(modelMatrix, 0, headPitch, 1f, 0f, 0f)
         Matrix.rotateM(modelMatrix, 0, headYaw, 0f, 1f, 0f)
-        Matrix.scaleM(modelMatrix, 0, 0.39f, 0.14f, 0.35f)
-        drawMesh(boxMesh, programId, variant.hairColor)
+        Matrix.scaleM(modelMatrix, 0, 0.42f, 0.44f, 0.38f)
+        drawMesh(customerSphereMesh, programId, variant.skinColor)
+
+        // Rosy Pastel Cheeks
+        Matrix.setIdentityM(modelMatrix, 0)
+        Matrix.translateM(modelMatrix, 0, hx, hy, hz)
+        Matrix.rotateM(modelMatrix, 0, headPitch, 1f, 0f, 0f)
+        Matrix.rotateM(modelMatrix, 0, headYaw, 0f, 1f, 0f)
+        Matrix.translateM(modelMatrix, 0, -0.11f, -0.06f, 0.16f)
+        Matrix.scaleM(modelMatrix, 0, 0.075f, 0.048f, 0.03f)
+        drawMesh(customerSphereMesh, programId, cheekBlushColor)
+
+        Matrix.setIdentityM(modelMatrix, 0)
+        Matrix.translateM(modelMatrix, 0, hx, hy, hz)
+        Matrix.rotateM(modelMatrix, 0, headPitch, 1f, 0f, 0f)
+        Matrix.rotateM(modelMatrix, 0, headYaw, 0f, 1f, 0f)
+        Matrix.translateM(modelMatrix, 0, 0.11f, -0.06f, 0.16f)
+        Matrix.scaleM(modelMatrix, 0, 0.075f, 0.048f, 0.03f)
+        drawMesh(customerSphereMesh, programId, cheekBlushColor)
+
+        // Mouth (Happy smile vs sad)
+        Matrix.setIdentityM(modelMatrix, 0)
+        Matrix.translateM(modelMatrix, 0, hx, hy, hz)
+        Matrix.rotateM(modelMatrix, 0, headPitch, 1f, 0f, 0f)
+        Matrix.rotateM(modelMatrix, 0, headYaw, 0f, 1f, 0f)
+        Matrix.translateM(modelMatrix, 0, 0f, if (isThumbsUp) -0.10f else -0.12f, 0.175f)
+        Matrix.scaleM(modelMatrix, 0, if (isThumbsUp) 0.09f else 0.06f, if (isThumbsUp) 0.038f else 0.025f, 0.03f)
+        drawMesh(customerSphereMesh, programId, smileColor)
+
+        // Smooth Hair Dome
+        Matrix.setIdentityM(modelMatrix, 0)
+        Matrix.translateM(modelMatrix, 0, hx, hy, hz)
+        Matrix.rotateM(modelMatrix, 0, headPitch, 1f, 0f, 0f)
+        Matrix.rotateM(modelMatrix, 0, headYaw, 0f, 1f, 0f)
+        Matrix.translateM(modelMatrix, 0, 0f, 0.08f, -0.02f)
+        Matrix.scaleM(modelMatrix, 0, 0.45f, 0.35f, 0.41f)
+        drawMesh(customerSphereMesh, programId, variant.hairColor)
+
+        // Cute Front Bangs
+        Matrix.setIdentityM(modelMatrix, 0)
+        Matrix.translateM(modelMatrix, 0, hx, hy, hz)
+        Matrix.rotateM(modelMatrix, 0, headPitch, 1f, 0f, 0f)
+        Matrix.rotateM(modelMatrix, 0, headYaw, 0f, 1f, 0f)
+        Matrix.translateM(modelMatrix, 0, -0.09f, 0.13f, 0.12f)
+        Matrix.rotateM(modelMatrix, 0, 16f, 0f, 0f, 1f)
+        Matrix.scaleM(modelMatrix, 0, 0.21f, 0.11f, 0.15f)
+        drawMesh(customerSphereMesh, programId, variant.hairColor)
+
+        Matrix.setIdentityM(modelMatrix, 0)
+        Matrix.translateM(modelMatrix, 0, hx, hy, hz)
+        Matrix.rotateM(modelMatrix, 0, headPitch, 1f, 0f, 0f)
+        Matrix.rotateM(modelMatrix, 0, headYaw, 0f, 1f, 0f)
+        Matrix.translateM(modelMatrix, 0, 0.09f, 0.13f, 0.12f)
+        Matrix.rotateM(modelMatrix, 0, -16f, 0f, 0f, 1f)
+        Matrix.scaleM(modelMatrix, 0, 0.21f, 0.11f, 0.15f)
+        drawMesh(customerSphereMesh, programId, variant.hairColor)
 
         if (variant.hasLongHair) {
-            // Left long hair strand
             Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, cx - 0.21f, cy + 0.52f + headBobY, cz + 0.02f)
-            Matrix.rotateM(modelMatrix, 0, headPitch, 1f, 0f, 0f)
-            Matrix.scaleM(modelMatrix, 0, 0.08f, 0.48f, 0.24f)
-            drawMesh(boxMesh, programId, variant.hairColor)
-
-            // Right long hair strand
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, cx + 0.21f, cy + 0.52f + headBobY, cz + 0.02f)
-            Matrix.rotateM(modelMatrix, 0, headPitch, 1f, 0f, 0f)
-            Matrix.scaleM(modelMatrix, 0, 0.08f, 0.48f, 0.24f)
-            drawMesh(boxMesh, programId, variant.hairColor)
-        }
-
-        // Sunglasses (if applicable)
-        if (variant.hasSunglasses) {
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, cx, cy + 0.64f + headBobY, cz + 0.18f)
+            Matrix.translateM(modelMatrix, 0, hx, hy, hz)
             Matrix.rotateM(modelMatrix, 0, headPitch, 1f, 0f, 0f)
             Matrix.rotateM(modelMatrix, 0, headYaw, 0f, 1f, 0f)
-            Matrix.scaleM(modelMatrix, 0, 0.34f, 0.10f, 0.04f)
-            drawMesh(boxMesh, programId, sunglassesColor)
+            Matrix.translateM(modelMatrix, 0, -0.21f, -0.14f, -0.02f)
+            Matrix.rotateM(modelMatrix, 0, 8f, 0f, 0f, 1f)
+            Matrix.scaleM(modelMatrix, 0, 0.11f, 0.24f, 0.14f)
+            drawMesh(customerCapsuleMesh, programId, variant.hairColor)
+
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, hx, hy, hz)
+            Matrix.rotateM(modelMatrix, 0, headPitch, 1f, 0f, 0f)
+            Matrix.rotateM(modelMatrix, 0, headYaw, 0f, 1f, 0f)
+            Matrix.translateM(modelMatrix, 0, 0.21f, -0.14f, -0.02f)
+            Matrix.rotateM(modelMatrix, 0, -8f, 0f, 0f, 1f)
+            Matrix.scaleM(modelMatrix, 0, 0.11f, 0.24f, 0.14f)
+            drawMesh(customerCapsuleMesh, programId, variant.hairColor)
         }
 
-        // Left Arm (holding cone)
-        Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.translateM(modelMatrix, 0, cx - 0.32f, cy - 0.08f, cz + 0.18f)
-        Matrix.scaleM(modelMatrix, 0, 0.12f, 0.38f, 0.12f)
-        drawMesh(boxMesh, programId, variant.skinColor)
-
-        // Right Arm (Thumbs up if 3 stars!)
-        Matrix.setIdentityM(modelMatrix, 0)
-        if (isThumbsUp) {
-            Matrix.translateM(modelMatrix, 0, cx + 0.36f, cy + 0.12f, cz + 0.20f)
-            Matrix.rotateM(modelMatrix, 0, 45f, 1f, 0f, 0f)
-            Matrix.scaleM(modelMatrix, 0, 0.12f, 0.36f, 0.12f)
-            drawMesh(boxMesh, programId, variant.skinColor)
-
-            // Thumb
+        // Stylish Rounded Sunglasses OR Cute Glossy Eyes
+        if (variant.hasSunglasses) {
             Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, cx + 0.36f, cy + 0.32f, cz + 0.24f)
-            Matrix.scaleM(modelMatrix, 0, 0.06f, 0.10f, 0.06f)
-            drawMesh(boxMesh, programId, variant.skinColor)
+            Matrix.translateM(modelMatrix, 0, hx, hy, hz)
+            Matrix.rotateM(modelMatrix, 0, headPitch, 1f, 0f, 0f)
+            Matrix.rotateM(modelMatrix, 0, headYaw, 0f, 1f, 0f)
+            Matrix.translateM(modelMatrix, 0, -0.085f, 0.01f, 0.175f)
+            Matrix.scaleM(modelMatrix, 0, 0.14f, 0.095f, 0.05f)
+            drawMesh(customerSphereMesh, programId, sunglassesColor)
+
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, hx, hy, hz)
+            Matrix.rotateM(modelMatrix, 0, headPitch, 1f, 0f, 0f)
+            Matrix.rotateM(modelMatrix, 0, headYaw, 0f, 1f, 0f)
+            Matrix.translateM(modelMatrix, 0, 0.085f, 0.01f, 0.175f)
+            Matrix.scaleM(modelMatrix, 0, 0.14f, 0.095f, 0.05f)
+            drawMesh(customerSphereMesh, programId, sunglassesColor)
         } else {
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, hx, hy, hz)
+            Matrix.rotateM(modelMatrix, 0, headPitch, 1f, 0f, 0f)
+            Matrix.rotateM(modelMatrix, 0, headYaw, 0f, 1f, 0f)
+            Matrix.translateM(modelMatrix, 0, -0.08f, 0.01f, 0.175f)
+            Matrix.scaleM(modelMatrix, 0, 0.055f, 0.065f, 0.035f)
+            drawMesh(customerSphereMesh, programId, eyeDarkColor)
+
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, hx, hy, hz)
+            Matrix.rotateM(modelMatrix, 0, headPitch, 1f, 0f, 0f)
+            Matrix.rotateM(modelMatrix, 0, headYaw, 0f, 1f, 0f)
+            Matrix.translateM(modelMatrix, 0, 0.08f, 0.01f, 0.175f)
+            Matrix.scaleM(modelMatrix, 0, 0.055f, 0.065f, 0.035f)
+            drawMesh(customerSphereMesh, programId, eyeDarkColor)
+        }
+
+        // Left Arm (Smooth Capsule + Rounded Hand holding cone)
+        Matrix.setIdentityM(modelMatrix, 0)
+        Matrix.translateM(modelMatrix, 0, cx - 0.33f, cy - 0.06f, cz + 0.14f)
+        Matrix.rotateM(modelMatrix, 0, -28f, 1f, 0f, 0f)
+        Matrix.scaleM(modelMatrix, 0, 0.12f, 0.21f, 0.12f)
+        drawMesh(customerCapsuleMesh, programId, variant.skinColor)
+
+        Matrix.setIdentityM(modelMatrix, 0)
+        Matrix.translateM(modelMatrix, 0, cx - 0.34f, cy - 0.16f, cz + 0.22f)
+        Matrix.scaleM(modelMatrix, 0, 0.12f, 0.12f, 0.12f)
+        drawMesh(customerSphereMesh, programId, variant.skinColor)
+
+        // Right Arm (Thumbs up with rounded hand & thumb if 3 stars!)
+        if (isThumbsUp) {
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, cx + 0.36f, cy + 0.08f, cz + 0.18f)
+            Matrix.rotateM(modelMatrix, 0, 42f, 1f, 0f, 0f)
+            Matrix.scaleM(modelMatrix, 0, 0.12f, 0.21f, 0.12f)
+            drawMesh(customerCapsuleMesh, programId, variant.skinColor)
+
+            // Rounded Fist
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, cx + 0.36f, cy + 0.22f, cz + 0.23f)
+            Matrix.scaleM(modelMatrix, 0, 0.13f, 0.13f, 0.13f)
+            drawMesh(customerSphereMesh, programId, variant.skinColor)
+
+            // Rounded Thumb Up
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, cx + 0.36f, cy + 0.31f, cz + 0.24f)
+            Matrix.scaleM(modelMatrix, 0, 0.055f, 0.08f, 0.055f)
+            drawMesh(customerCapsuleMesh, programId, variant.skinColor)
+        } else {
+            Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, cx + 0.34f, cy - 0.12f, cz + 0.06f)
-            Matrix.scaleM(modelMatrix, 0, 0.12f, 0.38f, 0.12f)
-            drawMesh(boxMesh, programId, variant.skinColor)
+            Matrix.rotateM(modelMatrix, 0, 12f, 0f, 0f, 1f)
+            Matrix.scaleM(modelMatrix, 0, 0.12f, 0.21f, 0.12f)
+            drawMesh(customerCapsuleMesh, programId, variant.skinColor)
+
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, cx + 0.37f, cy - 0.28f, cz + 0.06f)
+            Matrix.scaleM(modelMatrix, 0, 0.12f, 0.12f, 0.12f)
+            drawMesh(customerSphereMesh, programId, variant.skinColor)
         }
     }
 
@@ -714,6 +827,7 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
         Matrix.multiplyMM(mvpMatrix, 0, viewMatrix, 0, modelMatrix, 0)
         Matrix.multiplyMM(mvpMatrix, 0, projectionMatrix, 0, mvpMatrix, 0)
         GLES30.glUniformMatrix4fv(sU_MVPMatrixHandle, 1, false, mvpMatrix, 0)
+        GLES30.glUniformMatrix4fv(sU_ModelMatrixHandle, 1, false, modelMatrix, 0)
         GLES30.glUniform3fv(sU_LightPosHandle, 1, SceneLighting.keyLightDirection, 0)
 
         val stride = meshExtruder.totalFloatsPerVertex * 4
@@ -762,10 +876,18 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
             GLES30.glDisableVertexAttribArray(wA_NormalHandle)
         } else {
             GLES30.glUniformMatrix4fv(uMVPMatrixHandle, 1, false, mvpMatrix, 0)
+            GLES30.glUniformMatrix4fv(uModelMatrixHandle, 1, false, modelMatrix, 0)
             GLES30.glUniform4fv(uColorHandle, 1, color, 0)
             GLES30.glUniform3fv(uLightPosHandle, 1, SceneLighting.keyLightDirection, 0)
 
-            val floatsPerVertex = if (mesh == boxMesh || mesh == dollarBillMesh || mesh == wallPlaneMesh || mesh == floorPlaneMesh) 6 else 8
+            val floatsPerVertex = if (
+                mesh == boxMesh ||
+                mesh == customerSphereMesh ||
+                mesh == customerCapsuleMesh ||
+                mesh == dollarBillMesh ||
+                mesh == wallPlaneMesh ||
+                mesh == floorPlaneMesh
+            ) 6 else 8
 
             mesh.vertexBuffer.position(0)
             GLES30.glEnableVertexAttribArray(aPositionHandle)
@@ -786,14 +908,15 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
     private fun initShaders() {
         val vShaderCode = """#version 300 es
             uniform mat4 uMVPMatrix;
+            uniform mat4 uModelMatrix;
             layout(location = 0) in vec4 aPosition;
             layout(location = 1) in vec3 aNormal;
             out vec3 vNormal;
-            out vec3 vPosition;
+            out vec3 vWorldPos;
             void main() {
                 gl_Position = uMVPMatrix * aPosition;
-                vNormal = aNormal;
-                vPosition = aPosition.xyz;
+                vNormal = mat3(uModelMatrix) * aNormal;
+                vWorldPos = (uModelMatrix * aPosition).xyz;
             }
         """.trimIndent()
 
@@ -802,14 +925,19 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
             uniform vec4 uColor;
             uniform vec3 uLightPos;
             in vec3 vNormal;
-            in vec3 vPosition;
+            in vec3 vWorldPos;
             out vec4 fragColor;
             void main() {
                 vec3 norm = normalize(vNormal);
-                vec3 lightDir = normalize(uLightPos - vPosition);
-                float diff = max(dot(norm, lightDir), 0.0);
-                float diffuse = 0.38 + 0.62 * diff;
-                fragColor = vec4(uColor.rgb * diffuse, uColor.a);
+                vec3 lightDir = normalize(uLightPos);
+                float halfLambert = dot(norm, lightDir) * 0.5 + 0.5;
+                float diffuse = 0.52 + 0.48 * halfLambert;
+                vec3 viewDir = normalize(vec3(0.0, 0.45, 3.65) - vWorldPos);
+                vec3 halfVec = normalize(lightDir + viewDir);
+                float spec = pow(max(dot(norm, halfVec), 0.0), 28.0) * 0.22;
+                float rim = pow(1.0 - max(dot(norm, viewDir), 0.0), 3.0) * 0.14;
+                vec3 finalRgb = uColor.rgb * diffuse + vec3(1.0, 0.96, 0.98) * (spec + rim);
+                fragColor = vec4(clamp(finalRgb, 0.0, 1.0), uColor.a);
             }
         """.trimIndent()
 
@@ -850,16 +978,17 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
 
         val swirlVShader = """#version 300 es
             uniform mat4 uMVPMatrix;
+            uniform mat4 uModelMatrix;
             layout(location = 0) in vec4 aPosition;
             layout(location = 1) in vec3 aNormal;
             layout(location = 2) in vec4 aColor;
             out vec3 vNormal;
-            out vec3 vPosition;
+            out vec3 vWorldPos;
             out vec4 vColor;
             void main() {
                 gl_Position = uMVPMatrix * aPosition;
-                vNormal = aNormal;
-                vPosition = aPosition.xyz;
+                vNormal = mat3(uModelMatrix) * aNormal;
+                vWorldPos = (uModelMatrix * aPosition).xyz;
                 vColor = aColor;
             }
         """.trimIndent()
@@ -868,20 +997,26 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
             precision mediump float;
             uniform vec3 uLightPos;
             in vec3 vNormal;
-            in vec3 vPosition;
+            in vec3 vWorldPos;
             in vec4 vColor;
             out vec4 fragColor;
             void main() {
                 vec3 norm = normalize(vNormal);
-                vec3 lightDir = normalize(uLightPos - vPosition);
-                float diff = max(dot(norm, lightDir), 0.0);
-                float diffuse = 0.45 + 0.55 * diff;
-                fragColor = vec4(vColor.rgb * diffuse, vColor.a);
+                vec3 lightDir = normalize(uLightPos);
+                float halfLambert = dot(norm, lightDir) * 0.5 + 0.5;
+                float diffuse = 0.58 + 0.42 * halfLambert;
+                vec3 viewDir = normalize(vec3(0.0, 0.45, 3.65) - vWorldPos);
+                vec3 halfVec = normalize(lightDir + viewDir);
+                float spec = pow(max(dot(norm, halfVec), 0.0), 24.0) * 0.24;
+                float rim = pow(1.0 - max(dot(norm, viewDir), 0.0), 3.0) * 0.12;
+                vec3 finalRgb = vColor.rgb * diffuse + vec3(1.0, 0.98, 0.99) * (spec + rim);
+                fragColor = vec4(clamp(finalRgb, 0.0, 1.0), vColor.a);
             }
         """.trimIndent()
 
         programId = createProgram(vShaderCode, fShaderCode)
         uMVPMatrixHandle = GLES30.glGetUniformLocation(programId, "uMVPMatrix")
+        uModelMatrixHandle = GLES30.glGetUniformLocation(programId, "uModelMatrix")
         uColorHandle = GLES30.glGetUniformLocation(programId, "uColor")
         uLightPosHandle = GLES30.glGetUniformLocation(programId, "uLightPos")
         aPositionHandle = 0
@@ -895,6 +1030,7 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
 
         swirlProgramId = createProgram(swirlVShader, swirlFShader)
         sU_MVPMatrixHandle = GLES30.glGetUniformLocation(swirlProgramId, "uMVPMatrix")
+        sU_ModelMatrixHandle = GLES30.glGetUniformLocation(swirlProgramId, "uModelMatrix")
         sU_LightPosHandle = GLES30.glGetUniformLocation(swirlProgramId, "uLightPos")
         sA_PositionHandle = 0
         sA_NormalHandle = 1

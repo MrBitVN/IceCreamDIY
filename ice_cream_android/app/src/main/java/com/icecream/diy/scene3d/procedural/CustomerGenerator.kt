@@ -88,6 +88,147 @@ object CustomerGenerator {
         )
     )
 
+    /**
+     * Smooth rounded ellipsoid mesh (6 floats/vertex: pos + normal) for head, hair cap, eyes, cheeks, hands.
+     */
+    fun createEllipsoidMesh(
+        rx: Float = 0.5f,
+        ry: Float = 0.5f,
+        rz: Float = 0.5f,
+        stacks: Int = 14,
+        slices: Int = 18
+    ): ConeMesh {
+        val vertexCount = (stacks + 1) * (slices + 1)
+        val vertices = FloatArray(vertexCount * 6)
+        val indices = ShortArray(stacks * slices * 6)
+
+        var vIdx = 0
+        for (i in 0..stacks) {
+            val phi = (i.toFloat() / stacks.toFloat()) * Math.PI.toFloat()
+            val sinPhi = sin(phi)
+            val cosPhi = cos(phi)
+
+            for (j in 0..slices) {
+                val theta = (j.toFloat() / slices.toFloat()) * 2.0f * Math.PI.toFloat()
+                val cosTheta = cos(theta)
+                val sinTheta = sin(theta)
+
+                val ux = cosTheta * sinPhi
+                val uy = cosPhi
+                val uz = sinTheta * sinPhi
+
+                vertices[vIdx++] = rx * ux
+                vertices[vIdx++] = ry * uy
+                vertices[vIdx++] = rz * uz
+
+                val nx = ux / rx.coerceAtLeast(0.01f)
+                val ny = uy / ry.coerceAtLeast(0.01f)
+                val nz = uz / rz.coerceAtLeast(0.01f)
+                val len = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(0.0001f)
+                vertices[vIdx++] = nx / len
+                vertices[vIdx++] = ny / len
+                vertices[vIdx++] = nz / len
+            }
+        }
+
+        var iIdx = 0
+        val stride = slices + 1
+        for (i in 0 until stacks) {
+            for (j in 0 until slices) {
+                val first = (i * stride + j).toShort()
+                val second = (first + stride).toShort()
+                indices[iIdx++] = first
+                indices[iIdx++] = second
+                indices[iIdx++] = (first + 1).toShort()
+
+                indices[iIdx++] = second
+                indices[iIdx++] = (second + 1).toShort()
+                indices[iIdx++] = (first + 1).toShort()
+            }
+        }
+
+        val vBuf = ByteBuffer.allocateDirect(vertices.size * 4)
+            .order(ByteOrder.nativeOrder())
+            .asFloatBuffer()
+            .apply { put(vertices); position(0) }
+
+        val iBuf = ByteBuffer.allocateDirect(indices.size * 2)
+            .order(ByteOrder.nativeOrder())
+            .asShortBuffer()
+            .apply { put(indices); position(0) }
+
+        return ConeMesh(vBuf, iBuf, indices.size)
+    }
+
+    /**
+     * Smooth rounded capsule mesh (6 floats/vertex: pos + normal) for torso, neck, arms, hair strands.
+     */
+    fun createCapsuleMesh(
+        radius: Float = 0.5f,
+        cylinderHeight: Float = 1.0f,
+        slices: Int = 18,
+        capRings: Int = 6
+    ): ConeMesh {
+        val halfH = cylinderHeight * 0.5f
+        val totalRings = capRings * 2 + 2
+        val vertices = FloatArray(totalRings * (slices + 1) * 6)
+        val indices = ShortArray((totalRings - 1) * slices * 6)
+
+        var vIdx = 0
+        fun addRing(yCenter: Float, ringR: Float, ny: Float, radialScale: Float) {
+            for (j in 0..slices) {
+                val theta = (j.toFloat() / slices.toFloat()) * 2.0f * Math.PI.toFloat()
+                val ca = cos(theta)
+                val sa = sin(theta)
+                vertices[vIdx++] = ringR * ca
+                vertices[vIdx++] = yCenter
+                vertices[vIdx++] = ringR * sa
+                vertices[vIdx++] = radialScale * ca
+                vertices[vIdx++] = ny
+                vertices[vIdx++] = radialScale * sa
+            }
+        }
+
+        // Top hemisphere (pole -> equator)
+        for (i in 0..capRings) {
+            val phi = (i.toFloat() / capRings.toFloat()) * (Math.PI.toFloat() * 0.5f)
+            addRing(halfH + radius * cos(phi), radius * sin(phi), cos(phi), sin(phi))
+        }
+        // Bottom hemisphere (equator -> pole)
+        for (i in 0..capRings) {
+            val phi = (Math.PI.toFloat() * 0.5f) + (i.toFloat() / capRings.toFloat()) * (Math.PI.toFloat() * 0.5f)
+            addRing(-halfH + radius * cos(phi), radius * sin(phi), cos(phi), sin(phi))
+        }
+
+        var iIdx = 0
+        val stride = slices + 1
+        for (i in 0 until totalRings - 1) {
+            for (j in 0 until slices) {
+                val first = (i * stride + j).toShort()
+                val second = (first + stride).toShort()
+                indices[iIdx++] = first
+                indices[iIdx++] = second
+                indices[iIdx++] = (first + 1).toShort()
+
+                indices[iIdx++] = second
+                indices[iIdx++] = (second + 1).toShort()
+                indices[iIdx++] = (first + 1).toShort()
+            }
+        }
+
+        val vBuf = ByteBuffer.allocateDirect(vertices.size * 4)
+            .order(ByteOrder.nativeOrder())
+            .asFloatBuffer()
+            .apply { put(vertices); position(0) }
+
+        val iBuf = ByteBuffer.allocateDirect(indices.size * 2)
+            .order(ByteOrder.nativeOrder())
+            .asShortBuffer()
+            .apply { put(indices); position(0) }
+
+        return ConeMesh(vBuf, iBuf, indices.size)
+    }
+
     fun createBoxMesh(width: Float, height: Float, depth: Float): ConeMesh {
         val hw = width / 2f
         val hh = height / 2f

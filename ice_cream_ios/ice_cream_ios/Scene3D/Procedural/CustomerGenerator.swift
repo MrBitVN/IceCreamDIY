@@ -66,83 +66,155 @@ final class CustomerGenerator {
         )
     ]
 
+    private static func makePastelMaterial(_ color: UIColor, roughness: CGFloat = 0.55) -> SCNMaterial {
+        let mat = SCNMaterial()
+        mat.diffuse.contents = color
+        mat.roughness.contents = roughness
+        mat.lightingModel = .physicallyBased
+        return mat
+    }
+
     static func createCustomerNode(variantIndex: Int = 0, isThumbsUp: Bool = false) -> SCNNode {
         let variant = variants[variantIndex % variants.count]
         let root = SCNNode()
         root.name = "customerRoot"
 
-        // Torso / Chest
-        let torsoGeo = SCNBox(width: 0.58, height: 0.65, length: 0.28, chamferRadius: 0.04)
-        torsoGeo.firstMaterial?.diffuse.contents = variant.shirtColor
+        // Smooth Rounded Capsule Torso
+        let torsoGeo = SCNCapsule(capRadius: 0.27, height: 0.72)
+        torsoGeo.materials = [makePastelMaterial(variant.shirtColor, roughness: 0.65)]
         let torsoNode = SCNNode(geometry: torsoGeo)
-        torsoNode.position = SCNVector3(0, 0, 0)
+        torsoNode.scale = SCNVector3(1.05, 1.0, 0.62)
+        torsoNode.position = SCNVector3(0, -0.02, 0)
         root.addChildNode(torsoNode)
 
-        // Inner shirt (if dual layer, e.g. jacket)
+        // Inner shirt (if dual layer, e.g. jacket) or White Collar
         if let innerColor = variant.innerShirtColor {
-            let innerGeo = SCNBox(width: 0.26, height: 0.55, length: 0.29, chamferRadius: 0.02)
-            innerGeo.firstMaterial?.diffuse.contents = innerColor
+            let innerGeo = SCNCapsule(capRadius: 0.12, height: 0.60)
+            innerGeo.materials = [makePastelMaterial(innerColor, roughness: 0.65)]
             let innerNode = SCNNode(geometry: innerGeo)
-            innerNode.position = SCNVector3(0, 0.02, 0.01)
+            innerNode.position = SCNVector3(0, 0.0, 0.04)
             root.addChildNode(innerNode)
+        } else {
+            let collarGeo = SCNSphere(radius: 0.13)
+            collarGeo.materials = [makePastelMaterial(.white, roughness: 0.55)]
+            let collarNode = SCNNode(geometry: collarGeo)
+            collarNode.scale = SCNVector3(1.0, 0.35, 0.85)
+            collarNode.position = SCNVector3(0, 0.27, 0.01)
+            root.addChildNode(collarNode)
         }
 
-        // Neck
-        let neckGeo = SCNCylinder(radius: 0.08, height: 0.16)
-        neckGeo.firstMaterial?.diffuse.contents = variant.skinColor
+        // Smooth Neck
+        let neckGeo = SCNCapsule(capRadius: 0.075, height: 0.22)
+        neckGeo.materials = [makePastelMaterial(variant.skinColor, roughness: 0.55)]
         let neckNode = SCNNode(geometry: neckGeo)
-        neckNode.position = SCNVector3(0, 0.38, 0)
+        neckNode.position = SCNVector3(0, 0.36, 0)
         root.addChildNode(neckNode)
 
         // Head Group (for happy nodding / sad droop animation)
         let headGroup = SCNNode()
-        headGroup.position = SCNVector3(0, 0.62, 0)
+        headGroup.position = SCNVector3(0, 0.60, 0)
         root.addChildNode(headGroup)
 
-        // Head
-        let headGeo = SCNBox(width: 0.36, height: 0.40, length: 0.32, chamferRadius: 0.05)
-        headGeo.firstMaterial?.diffuse.contents = variant.skinColor
+        // Smooth Rounded Oval Head
+        let headGeo = SCNSphere(radius: 0.215)
+        headGeo.segmentCount = 24
+        headGeo.materials = [makePastelMaterial(variant.skinColor, roughness: 0.50)]
         let headNode = SCNNode(geometry: headGeo)
-        headNode.position = SCNVector3(0, 0, 0)
+        headNode.scale = SCNVector3(0.98, 1.04, 0.90)
         headGroup.addChildNode(headNode)
 
-        // Hair
-        let hairTopGeo = SCNBox(width: 0.39, height: 0.14, length: 0.35, chamferRadius: 0.03)
-        hairTopGeo.firstMaterial?.diffuse.contents = variant.hairColor
-        let hairTopNode = SCNNode(geometry: hairTopGeo)
-        hairTopNode.position = SCNVector3(0, 0.16, 0)
-        headGroup.addChildNode(hairTopNode)
+        // Rosy Pastel Cheeks
+        let cheekMat = makePastelMaterial(UIColor(red: 1.0, green: 0.58, blue: 0.68, alpha: 1.0), roughness: 0.6)
+        let cheekGeo = SCNSphere(radius: 0.04)
+        cheekGeo.materials = [cheekMat]
+        let leftCheek = SCNNode(geometry: cheekGeo)
+        leftCheek.scale = SCNVector3(1.0, 0.65, 0.4)
+        leftCheek.position = SCNVector3(-0.11, -0.05, 0.165)
+        headGroup.addChildNode(leftCheek)
+
+        let rightCheek = leftCheek.clone()
+        rightCheek.position = SCNVector3(0.11, -0.05, 0.165)
+        headGroup.addChildNode(rightCheek)
+
+        // Cute Smile / Sad Mouth
+        let mouthGeo = SCNSphere(radius: 0.032)
+        mouthGeo.materials = [makePastelMaterial(UIColor(red: 0.85, green: 0.34, blue: 0.44, alpha: 1.0), roughness: 0.4)]
+        let mouthNode = SCNNode(geometry: mouthGeo)
+        mouthNode.scale = SCNVector3(isThumbsUp ? 1.4 : 0.9, isThumbsUp ? 0.6 : 0.4, 0.4)
+        mouthNode.position = SCNVector3(0, isThumbsUp ? -0.095 : -0.115, 0.18)
+        headGroup.addChildNode(mouthNode)
+
+        // Smooth Hair Dome
+        let hairMat = makePastelMaterial(variant.hairColor, roughness: 0.55)
+        let hairDomeGeo = SCNSphere(radius: 0.225)
+        hairDomeGeo.segmentCount = 22
+        hairDomeGeo.materials = [hairMat]
+        let hairDome = SCNNode(geometry: hairDomeGeo)
+        hairDome.scale = SCNVector3(1.02, 0.82, 0.96)
+        hairDome.position = SCNVector3(0, 0.08, -0.02)
+        headGroup.addChildNode(hairDome)
+
+        // Cute Front Bangs
+        let bangGeo = SCNSphere(radius: 0.11)
+        bangGeo.materials = [hairMat]
+        let bangLeft = SCNNode(geometry: bangGeo)
+        bangLeft.scale = SCNVector3(1.0, 0.55, 0.72)
+        bangLeft.eulerAngles = SCNVector3(0, 0, 0.28)
+        bangLeft.position = SCNVector3(-0.09, 0.13, 0.12)
+        headGroup.addChildNode(bangLeft)
+
+        let bangRight = SCNNode(geometry: bangGeo)
+        bangRight.scale = SCNVector3(1.0, 0.55, 0.72)
+        bangRight.eulerAngles = SCNVector3(0, 0, -0.28)
+        bangRight.position = SCNVector3(0.09, 0.13, 0.12)
+        headGroup.addChildNode(bangRight)
 
         if variant.hasLongHair {
-            // Left long hair strand
-            let hairLeftGeo = SCNBox(width: 0.08, height: 0.48, length: 0.24, chamferRadius: 0.02)
-            hairLeftGeo.firstMaterial?.diffuse.contents = variant.hairColor
-            let hairLeft = SCNNode(geometry: hairLeftGeo)
-            hairLeft.position = SCNVector3(-0.21, -0.10, 0.02)
+            let lockGeo = SCNCapsule(capRadius: 0.055, height: 0.38)
+            lockGeo.materials = [hairMat]
+            let hairLeft = SCNNode(geometry: lockGeo)
+            hairLeft.position = SCNVector3(-0.20, -0.12, -0.02)
+            hairLeft.eulerAngles = SCNVector3(0, 0, 0.12)
             headGroup.addChildNode(hairLeft)
 
-            // Right long hair strand
             let hairRight = hairLeft.clone()
-            hairRight.position = SCNVector3(0.21, -0.10, 0.02)
+            hairRight.position = SCNVector3(0.20, -0.12, -0.02)
+            hairRight.eulerAngles = SCNVector3(0, 0, -0.12)
             headGroup.addChildNode(hairRight)
         }
 
-        // Sunglasses (if applicable)
+        // Stylish Rounded Sunglasses OR Cute Glossy Eyes
         if variant.hasSunglasses {
-            let frameGeo = SCNBox(width: 0.34, height: 0.10, length: 0.04, chamferRadius: 0.01)
-            frameGeo.firstMaterial?.diffuse.contents = UIColor(white: 0.12, alpha: 1.0)
-            let frameNode = SCNNode(geometry: frameGeo)
-            frameNode.position = SCNVector3(0, 0.02, 0.18)
-            headGroup.addChildNode(frameNode)
+            let glassMat = makePastelMaterial(UIColor(red: 0.14, green: 0.14, blue: 0.18, alpha: 1.0), roughness: 0.15)
+            let lensGeo = SCNSphere(radius: 0.068)
+            lensGeo.materials = [glassMat]
+            let leftLens = SCNNode(geometry: lensGeo)
+            leftLens.scale = SCNVector3(1.05, 0.72, 0.38)
+            leftLens.position = SCNVector3(-0.082, 0.01, 0.18)
+            headGroup.addChildNode(leftLens)
+
+            let rightLens = leftLens.clone()
+            rightLens.position = SCNVector3(0.082, 0.01, 0.18)
+            headGroup.addChildNode(rightLens)
+        } else {
+            let eyeMat = makePastelMaterial(UIColor(red: 0.12, green: 0.12, blue: 0.16, alpha: 1.0), roughness: 0.12)
+            let eyeGeo = SCNSphere(radius: 0.028)
+            eyeGeo.materials = [eyeMat]
+            let leftEye = SCNNode(geometry: eyeGeo)
+            leftEye.scale = SCNVector3(1.0, 1.15, 0.6)
+            leftEye.position = SCNVector3(-0.078, 0.015, 0.182)
+            headGroup.addChildNode(leftEye)
+
+            let rightEye = leftEye.clone()
+            rightEye.position = SCNVector3(0.078, 0.015, 0.182)
+            headGroup.addChildNode(rightEye)
         }
 
         if isThumbsUp {
-            // Happy nodding for 3 stars
             let nodDown = SCNAction.rotateBy(x: 0.18, y: 0, z: 0, duration: 0.24)
             let nodUp = SCNAction.rotateBy(x: -0.18, y: 0, z: 0, duration: 0.24)
             headGroup.runAction(SCNAction.repeatForever(SCNAction.sequence([nodDown, nodUp])))
         } else {
-            // Sad head droop for low stars
             headGroup.eulerAngles = SCNVector3(0.28, 0, 0)
             let shakeL = SCNAction.rotateBy(x: 0, y: 0.10, z: 0, duration: 0.45)
             let shakeR = SCNAction.rotateBy(x: 0, y: -0.20, z: 0, duration: 0.90)
@@ -150,37 +222,49 @@ final class CustomerGenerator {
             headGroup.runAction(SCNAction.repeatForever(SCNAction.sequence([shakeL, shakeR, shakeBack])))
         }
 
-        // Left Arm (holding cone in hand)
-        let armRadius: CGFloat = 0.055
-        let leftUpperArm = SCNCylinder(radius: armRadius, height: 0.38)
-        leftUpperArm.firstMaterial?.diffuse.contents = variant.skinColor
-        let leftUpperNode = SCNNode(geometry: leftUpperArm)
-        leftUpperNode.position = SCNVector3(-0.35, -0.05, 0.15)
-        leftUpperNode.eulerAngles = SCNVector3(-Float.pi / 4.0, 0, Float.pi / 12.0)
-        root.addChildNode(leftUpperNode)
+        let skinMat = makePastelMaterial(variant.skinColor, roughness: 0.50)
 
-        // Right Arm (Thumbs up if 3 stars, else resting)
-        let rightUpperArm = SCNCylinder(radius: armRadius, height: 0.38)
-        rightUpperArm.firstMaterial?.diffuse.contents = variant.skinColor
-        let rightUpperNode = SCNNode(geometry: rightUpperArm)
+        // Left Arm (Smooth Capsule + Rounded Hand holding cone)
+        let leftArmGeo = SCNCapsule(capRadius: 0.058, height: 0.38)
+        leftArmGeo.materials = [skinMat]
+        let leftArmNode = SCNNode(geometry: leftArmGeo)
+        leftArmNode.position = SCNVector3(-0.34, -0.05, 0.15)
+        leftArmNode.eulerAngles = SCNVector3(-Float.pi / 4.0, 0, Float.pi / 12.0)
+        root.addChildNode(leftArmNode)
+
+        let handGeo = SCNSphere(radius: 0.062)
+        handGeo.materials = [skinMat]
+        let leftHand = SCNNode(geometry: handGeo)
+        leftHand.position = SCNVector3(-0.34, -0.16, 0.24)
+        root.addChildNode(leftHand)
+
+        // Right Arm (Thumbs up with rounded fist & thumb if 3 stars, else resting)
+        let rightArmGeo = SCNCapsule(capRadius: 0.058, height: 0.38)
+        rightArmGeo.materials = [skinMat]
+        let rightArmNode = SCNNode(geometry: rightArmGeo)
 
         if isThumbsUp {
-            // Thumbs up pose: arm bent up towards front
-            rightUpperNode.position = SCNVector3(0.36, 0.08, 0.18)
-            rightUpperNode.eulerAngles = SCNVector3(Float.pi / 2.5, 0, -Float.pi / 10.0)
+            rightArmNode.position = SCNVector3(0.36, 0.08, 0.18)
+            rightArmNode.eulerAngles = SCNVector3(Float.pi / 2.5, 0, -Float.pi / 10.0)
 
-            // Thumb box
-            let thumbGeo = SCNBox(width: 0.05, height: 0.10, length: 0.05, chamferRadius: 0.01)
-            thumbGeo.firstMaterial?.diffuse.contents = variant.skinColor
+            let rightFist = SCNNode(geometry: handGeo)
+            rightFist.position = SCNVector3(0.37, 0.22, 0.23)
+            root.addChildNode(rightFist)
+
+            let thumbGeo = SCNCapsule(capRadius: 0.028, height: 0.10)
+            thumbGeo.materials = [skinMat]
             let thumbNode = SCNNode(geometry: thumbGeo)
-            thumbNode.position = SCNVector3(0.38, 0.30, 0.22)
-            thumbNode.eulerAngles = SCNVector3(0, 0, 0)
+            thumbNode.position = SCNVector3(0.37, 0.31, 0.24)
             root.addChildNode(thumbNode)
         } else {
-            rightUpperNode.position = SCNVector3(0.35, -0.12, 0.05)
-            rightUpperNode.eulerAngles = SCNVector3(-Float.pi / 10.0, 0, -Float.pi / 16.0)
+            rightArmNode.position = SCNVector3(0.35, -0.12, 0.05)
+            rightArmNode.eulerAngles = SCNVector3(-Float.pi / 10.0, 0, -Float.pi / 16.0)
+
+            let rightHand = SCNNode(geometry: handGeo)
+            rightHand.position = SCNVector3(0.37, -0.28, 0.06)
+            root.addChildNode(rightHand)
         }
-        root.addChildNode(rightUpperNode)
+        root.addChildNode(rightArmNode)
 
         return root
     }
