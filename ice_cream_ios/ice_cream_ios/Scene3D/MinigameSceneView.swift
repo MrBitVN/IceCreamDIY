@@ -31,6 +31,12 @@ struct SlicingMinigameSceneView: UIViewRepresentable {
         )
         scnView.addGestureRecognizer(panGesture)
 
+        let tapGesture = UITapGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handleTap(_:))
+        )
+        scnView.addGestureRecognizer(tapGesture)
+
         return scnView
     }
 
@@ -126,6 +132,14 @@ struct SlicingMinigameSceneView: UIViewRepresentable {
             knife.eulerAngles = SCNVector3(0, 0, -0.15)
             scene.rootNode.addChildNode(knife)
             self.knifeNode = knife
+        }
+
+        @objc func handleTap(_ gesture: UITapGestureRecognizer) {
+            guard let view = scnView else { return }
+            let location = gesture.location(in: view)
+            parent.onSwipeTrail(location.x, location.y)
+            updateKnifePosition(screenPoint: location, view: view)
+            checkKnifeIntersection(from: location, to: location, view: view)
         }
 
         @objc func handlePan(_ gesture: UIPanGestureRecognizer) {

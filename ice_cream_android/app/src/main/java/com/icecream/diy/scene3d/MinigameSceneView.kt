@@ -588,7 +588,7 @@ private class SlicingMinigameRenderer(
         for (i in slots.indices) {
             val s = slots[i]
             if (s.phase == SlotPhase.SLICED_ON_BOARD &&
-                MinigameEngine.hitTestIngredient(wx, wz, s.currX, s.currZ, 0.38f)
+                MinigameEngine.hitTestIngredient(wx, wz, s.currX, s.currZ, 0.48f)
             ) {
                 activeDragSlot = i
                 s.phase = SlotPhase.DRAGGING
@@ -612,22 +612,15 @@ private class SlicingMinigameRenderer(
         val swipeDist = abs(screenX - touchDownScreenX) + abs(screenY - touchDownScreenY)
 
         // Check if knife swipe slices any WHOLE ingredient on the pink cutting board
-        if (swipeDist > 16f) {
+        if (swipeDist > 8f && activeDragSlot == -1) {
             for (i in slots.indices) {
                 val s = slots[i]
                 if (s.phase == SlotPhase.WHOLE &&
-                    MinigameEngine.hitTestIngredient(wx, wz, s.currX, s.currZ, 0.38f)
+                    MinigameEngine.hitTestIngredient(wx, wz, s.currX, s.currZ, 0.48f)
                 ) {
                     s.phase = SlotPhase.SLICED_ON_BOARD
                     s.slicePopElapsed = 0f
                     knifeChopTimer = 0.30f
-
-                    // Also allow single continuous swipe-slice-and-drag into box!
-                    if (activeDragSlot == -1) {
-                        activeDragSlot = i
-                        s.phase = SlotPhase.DRAGGING
-                        s.currY = 0.26f
-                    }
 
                     val ing = s.ingredient
                     mainHandler.post {
@@ -643,7 +636,7 @@ private class SlicingMinigameRenderer(
             val s = slots[dragIdx]
             if (s.phase == SlotPhase.DRAGGING) {
                 s.currX = wx.coerceIn(-1.35f, 1.35f)
-                s.currZ = wz.coerceIn(-1.25f, 1.45f)
+                s.currZ = wz.coerceIn(-1.25f, 1.55f)
                 s.currY = 0.28f
             }
         }
@@ -656,6 +649,16 @@ private class SlicingMinigameRenderer(
 
         val s = slots[dragIdx]
         if (s.phase != SlotPhase.DRAGGING) return
+
+        val swipeDist = abs(screenX - touchDownScreenX) + abs(screenY - touchDownScreenY)
+        if (swipeDist <= 18f) {
+            // Quick tap on a sliced ingredient sends it flying into its matching compartment
+            s.flightStartX = s.currX
+            s.flightStartZ = s.currZ
+            s.flightT = 0f
+            s.phase = SlotPhase.FLYING_TO_BOX
+            return
+        }
 
         val hasHit = unprojectToPlaneY(screenX, screenY, 0.14f, rayHitXZ)
         val wx = if (hasHit) rayHitXZ[0] else s.currX
@@ -735,7 +738,8 @@ private class SlicingMinigameRenderer(
         GLES30.glUniformMatrix4fv(uMVPHandle, 1, false, mvpMatrix, 0)
         GLES30.glUniform4fv(uColorHandle, 1, color, 0)
 
-        val stride = 8 * 4
+        val floatsPerVertex = if (mesh === boxMesh || mesh === tabletopMesh) 6 else 8
+        val stride = floatsPerVertex * 4
         mesh.vertexBuffer.position(0)
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride, mesh.vertexBuffer)
@@ -943,7 +947,8 @@ private class BlenderMinigameRenderer : GLSurfaceView.Renderer {
         GLES30.glUniformMatrix4fv(uMVPHandle, 1, false, mvpMatrix, 0)
         GLES30.glUniform4fv(uColorHandle, 1, color, 0)
 
-        val stride = 8 * 4
+        val floatsPerVertex = if (mesh === boxMesh || mesh === floorMesh) 6 else 8
+        val stride = floatsPerVertex * 4
         mesh.vertexBuffer.position(0)
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride, mesh.vertexBuffer)

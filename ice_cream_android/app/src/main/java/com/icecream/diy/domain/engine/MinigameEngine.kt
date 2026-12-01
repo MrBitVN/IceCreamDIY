@@ -26,9 +26,9 @@ enum class MinigameIngredient(
         boardX = -0.58f,
         boardZ = -0.78f,
         targetMinX = 0.41f,
-        targetMaxX = 1.24f,
-        targetMinZ = 0.16f,
-        targetMaxZ = 1.48f,
+        targetMaxX = 1.45f,
+        targetMinZ = 0.04f,
+        targetMaxZ = 1.65f,
         targetCenterX = 0.82f,
         targetCenterZ = 0.82f
     ),
@@ -38,10 +38,10 @@ enum class MinigameIngredient(
         rewardEmoji = "😍",
         boardX = 0.12f,
         boardZ = -0.78f,
-        targetMinX = -1.24f,
+        targetMinX = -1.45f,
         targetMaxX = -0.41f,
-        targetMinZ = 0.16f,
-        targetMaxZ = 1.48f,
+        targetMinZ = 0.04f,
+        targetMaxZ = 1.65f,
         targetCenterX = -0.82f,
         targetCenterZ = 0.82f
     ),
@@ -53,8 +53,8 @@ enum class MinigameIngredient(
         boardZ = -0.78f,
         targetMinX = -0.40f,
         targetMaxX = 0.40f,
-        targetMinZ = 0.16f,
-        targetMaxZ = 1.48f,
+        targetMinZ = 0.04f,
+        targetMaxZ = 1.65f,
         targetCenterX = 0.00f,
         targetCenterZ = 0.82f
     );
