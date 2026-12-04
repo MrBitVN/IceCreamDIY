@@ -12,10 +12,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.icecream.diy.data.model.Flavor
 import com.icecream.diy.data.model.GamePhase
 import com.icecream.diy.domain.engine.MeshExtruder
@@ -151,11 +151,15 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
     @Volatile var customerVariant: Int = 0
     @Volatile var stars: Int = 0
 
-    // Extruder and its preallocated native buffers (Zero Allocation in Render Loop)
-    private val meshExtruder = MeshExtruder(ringSegments = 16, maxRings = 180, lobes = 6)
+    // Extruder and its preallocated CPU + GPU VBO/IBO buffers (Zero Allocation in Render Loop)
+    private val meshExtruder = MeshExtruder(ringSegments = 20, maxRings = 260, lobes = 8)
     private var lastExtrudedT = 0.0f
     private lateinit var swirlVertexBuffer: FloatBuffer
     private lateinit var swirlIndexBuffer: ShortBuffer
+    private lateinit var ringStagingBuffer: FloatBuffer
+    private val swirlGlBuffers = IntArray(2)
+    private var swirlVboId = 0
+    private var swirlIboId = 0
 
     // Shader programs (OpenGL ES 3.0)
     private var programId = 0
@@ -259,8 +263,12 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
 
         initShaders()
 
-        // Allocate Swirl OpenGL Native Buffers
+        // Allocate Swirl CPU Staging & GPU VBO/IBO Buffers
         swirlVertexBuffer = ByteBuffer.allocateDirect(meshExtruder.vertexBufferData.size * 4)
+            .order(ByteOrder.nativeOrder())
+            .asFloatBuffer()
+
+        ringStagingBuffer = ByteBuffer.allocateDirect(meshExtruder.vertexBufferData.size * 4)
             .order(ByteOrder.nativeOrder())
             .asFloatBuffer()
 
@@ -271,6 +279,38 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
                 put(meshExtruder.indexBufferData)
                 position(0)
             }
+
+        // Create GPU VBO & IBO (preallocated once per GL context; recreated & restored on context loss)
+        GLES30.glGenBuffers(2, swirlGlBuffers, 0)
+        swirlVboId = swirlGlBuffers[0]
+        swirlIboId = swirlGlBuffers[1]
+
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, swirlVboId)
+        GLES30.glBufferData(
+            GLES30.GL_ARRAY_BUFFER,
+            meshExtruder.vertexBufferData.size * 4,
+            null,
+            GLES30.GL_DYNAMIC_DRAW
+        )
+
+        // Restore already-poured rings from CPU source-of-truth if GL context was lost & recreated
+        if (meshExtruder.currentRingCount > 0) {
+            val activeFloats = meshExtruder.currentRingCount * meshExtruder.ringSegments * meshExtruder.totalFloatsPerVertex
+            swirlVertexBuffer.position(0)
+            swirlVertexBuffer.put(meshExtruder.vertexBufferData, 0, activeFloats)
+            swirlVertexBuffer.position(0)
+            GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, activeFloats * 4, swirlVertexBuffer)
+        }
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+
+        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, swirlIboId)
+        GLES30.glBufferData(
+            GLES30.GL_ELEMENT_ARRAY_BUFFER,
+            meshExtruder.indexBufferData.size * 2,
+            swirlIndexBuffer,
+            GLES30.GL_STATIC_DRAW
+        )
+        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
 
         // Generate procedural geometry
         coneMesh = ConeGenerator.generateWaffleCone(topRadius = 0.44f, bottomRadius = 0.28f, height = 0.95f, radialSegments = 24)
@@ -732,7 +772,7 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
 
                 // Cherry + Curved Stem
                 if (hasCherry) {
-                    val peakY = coneY + (0.48f + (pourProgress * 1.55f)) * coneScale
+                    val peakY = coneY + (0.48f + MeshExtruder.helixHeightAt(pourProgress)) * coneScale
                     Matrix.setIdentityM(modelMatrix, 0)
                     Matrix.translateM(modelMatrix, 0, coneX, peakY + 0.08f * coneScale, coneZ)
                     Matrix.rotateM(modelMatrix, 0, coneRotationAngle, 0.0f, 1.0f, 0.0f)
@@ -753,7 +793,7 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
         // Dynamic Pouring Stream connecting nozzle tip (Y=1.02) to current ice cream peak (peakY)
         if (activeFlavors.isNotEmpty() && pourProgress < 1.0f) {
             val coneY = -0.62f - (pourProgress * 0.70f)
-            val peakY = coneY + 0.48f + (pourProgress * 1.55f)
+            val peakY = coneY + 0.48f + MeshExtruder.helixHeightAt(pourProgress)
             val nozzleTipY = 1.02f
             val streamHeight = (nozzleTipY - peakY).coerceAtLeast(0.04f)
             val streamCenterY = nozzleTipY - (streamHeight / 2.0f)
@@ -797,7 +837,7 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
             return
         }
 
-        val stepT = 0.008f
+        val stepT = 0.004f
         val previousRingCount = meshExtruder.currentRingCount
         var ringsAdded = false
         while (lastExtrudedT + stepT <= pourProgress && meshExtruder.currentRingCount < meshExtruder.maxRings) {
@@ -806,13 +846,23 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
             ringsAdded = true
         }
 
-        if (ringsAdded) {
+        if (ringsAdded && swirlVboId != 0) {
             val floatsPerRing = meshExtruder.ringSegments * meshExtruder.totalFloatsPerVertex
             val startFloat = previousRingCount * floatsPerRing
             val newFloats = (meshExtruder.currentRingCount - previousRingCount) * floatsPerRing
-            swirlVertexBuffer.position(startFloat)
-            swirlVertexBuffer.put(meshExtruder.vertexBufferData, startFloat, newFloats)
-            swirlVertexBuffer.position(0)
+
+            ringStagingBuffer.position(0)
+            ringStagingBuffer.put(meshExtruder.vertexBufferData, startFloat, newFloats)
+            ringStagingBuffer.position(0)
+
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, swirlVboId)
+            GLES30.glBufferSubData(
+                GLES30.GL_ARRAY_BUFFER,
+                startFloat * 4,
+                newFloats * 4,
+                ringStagingBuffer
+            )
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
         }
     }
 
@@ -823,6 +873,8 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
     }
 
     private fun drawSwirlMesh() {
+        if (swirlVboId == 0 || swirlIboId == 0) return
+
         GLES30.glUseProgram(swirlProgramId)
         Matrix.multiplyMM(mvpMatrix, 0, viewMatrix, 0, modelMatrix, 0)
         Matrix.multiplyMM(mvpMatrix, 0, projectionMatrix, 0, mvpMatrix, 0)
@@ -832,24 +884,26 @@ class IceCreamRenderer : GLSurfaceView.Renderer {
 
         val stride = meshExtruder.totalFloatsPerVertex * 4
 
-        swirlVertexBuffer.position(0)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, swirlVboId)
+        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, swirlIboId)
+
         GLES30.glEnableVertexAttribArray(sA_PositionHandle)
-        GLES30.glVertexAttribPointer(sA_PositionHandle, 3, GLES30.GL_FLOAT, false, stride, swirlVertexBuffer)
+        GLES30.glVertexAttribPointer(sA_PositionHandle, 3, GLES30.GL_FLOAT, false, stride, 0)
 
-        swirlVertexBuffer.position(3)
         GLES30.glEnableVertexAttribArray(sA_NormalHandle)
-        GLES30.glVertexAttribPointer(sA_NormalHandle, 3, GLES30.GL_FLOAT, false, stride, swirlVertexBuffer)
+        GLES30.glVertexAttribPointer(sA_NormalHandle, 3, GLES30.GL_FLOAT, false, stride, 3 * 4)
 
-        swirlVertexBuffer.position(6)
         GLES30.glEnableVertexAttribArray(sA_ColorHandle)
-        GLES30.glVertexAttribPointer(sA_ColorHandle, 4, GLES30.GL_FLOAT, false, stride, swirlVertexBuffer)
+        GLES30.glVertexAttribPointer(sA_ColorHandle, 4, GLES30.GL_FLOAT, false, stride, 6 * 4)
 
-        swirlIndexBuffer.position(0)
-        GLES30.glDrawElements(GLES30.GL_TRIANGLES, meshExtruder.getIndicesCount(), GLES30.GL_UNSIGNED_SHORT, swirlIndexBuffer)
+        GLES30.glDrawElements(GLES30.GL_TRIANGLES, meshExtruder.getIndicesCount(), GLES30.GL_UNSIGNED_SHORT, 0)
 
         GLES30.glDisableVertexAttribArray(sA_PositionHandle)
         GLES30.glDisableVertexAttribArray(sA_NormalHandle)
         GLES30.glDisableVertexAttribArray(sA_ColorHandle)
+
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
     }
 
     private fun drawMesh(mesh: ConeMesh, prg: Int, color: FloatArray) {

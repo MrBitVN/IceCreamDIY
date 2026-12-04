@@ -2,6 +2,7 @@ package com.icecream.diy.domain.engine
 
 import com.icecream.diy.data.model.Flavor
 import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -19,15 +20,15 @@ data class ExtrudedVertex(
 )
 
 class MeshExtruder(
-    val ringSegments: Int = 16,
-    val maxRings: Int = 180,
-    val lobes: Int = 6
+    val ringSegments: Int = 20,
+    val maxRings: Int = 260,
+    val lobes: Int = 8
 ) {
     val totalFloatsPerVertex = 10 // pos(3), norm(3), color(4)
     val maxVertices = maxRings * ringSegments
     val maxIndices = (maxRings - 1) * ringSegments * 6
 
-    // Preallocated native arrays for zero-allocation streaming
+    // Preallocated CPU arrays: source of truth for GL context recovery & zero-allocation streaming
     val vertexBufferData = FloatArray(maxVertices * totalFloatsPerVertex)
     val indexBufferData = ShortArray(maxIndices)
 
@@ -35,7 +36,7 @@ class MeshExtruder(
         private set
 
     init {
-        // Pre-build index buffer pattern
+        // Pre-build indexed mesh triangle topology
         var idx = 0
         for (ring in 0 until (maxRings - 1)) {
             val ringStart = ring * ringSegments
@@ -49,12 +50,10 @@ class MeshExtruder(
                 val p3 = (nextRingStart + seg).toShort()
                 val p4 = (nextRingStart + nextSeg).toShort()
 
-                // Triangle 1
                 indexBufferData[idx++] = p1
                 indexBufferData[idx++] = p3
                 indexBufferData[idx++] = p2
 
-                // Triangle 2
                 indexBufferData[idx++] = p2
                 indexBufferData[idx++] = p3
                 indexBufferData[idx++] = p4
@@ -66,11 +65,34 @@ class MeshExtruder(
         currentRingCount = 0
     }
 
+    companion object {
+        const val TOTAL_TURNS = 6.5f
+        const val MAX_HEIGHT = 1.48f
+        const val BASE_HELIX_RADIUS = 0.37f
+        const val BASE_TUBE_RADIUS = 0.155f
+
+        fun helixHeightAt(t: Float): Float {
+            val clamped = t.coerceIn(0f, 1f)
+            return MAX_HEIGHT * (1.0f - (1.0f - clamped).pow(1.18f))
+        }
+
+        fun helixRadiusAt(t: Float): Float {
+            val clamped = t.coerceIn(0f, 1f)
+            // Taper smoothly to 0 at tip so the top swirl forms a closed curved peak
+            return BASE_HELIX_RADIUS * (1.0f - clamped).pow(0.85f)
+        }
+
+        fun tubeRadiusAt(t: Float): Float {
+            val clamped = t.coerceIn(0f, 1f)
+            if (clamped >= 0.995f) return 0.004f
+            return BASE_TUBE_RADIUS * (1.0f - 0.84f * clamped)
+        }
+    }
+
     /**
-     * Appends a new ring along the conical helix.
-     * @param t normalized or continuous progress in [0, 1]
-     * @param activeFlavors list of active flavors for multi-color twisting
-     * @return index of newly added ring, or -1 if full
+     * Appends a single ring along the conical helix into the preallocated CPU vertex buffer.
+     * Step height between turns (~0.227) is ~1.46x base tube radius (within 1.2-1.5x target)
+     * so adjacent coils stack tightly without gaps.
      */
     fun appendRing(
         t: Float,
@@ -79,25 +101,21 @@ class MeshExtruder(
         if (currentRingCount >= maxRings) return -1
 
         val ringIndex = currentRingCount
+        val clampedT = t.coerceIn(0f, 1f)
+        val angle = clampedT * TOTAL_TURNS * 2.0f * Math.PI.toFloat()
 
-        // 1. Centerline along conical helix
-        // Total rotations: ~4.5 turns from bottom to top
-        val totalTurns = 4.2f
-        val angle = t * totalTurns * 2.0f * Math.PI.toFloat()
-
-        // Base helix radius tapers from 0.38f down to 0.08f
-        val helixRadius = 0.38f * (1.0f - 0.76f * t)
+        val helixRadius = helixRadiusAt(clampedT)
         val cx = helixRadius * cos(angle)
         val cz = helixRadius * sin(angle)
-        val cy = t * 1.55f // Height goes from 0.0 to 1.55
+        val cy = helixHeightAt(clampedT)
 
-        // Tangent approximation
-        val nextT = t + 0.01f
-        val nextAngle = nextT * totalTurns * 2.0f * Math.PI.toFloat()
-        val nextRadius = 0.38f * (1.0f - 0.76f * nextT)
+        // Tangent approximation along helix
+        val nextT = (clampedT + 0.006f).coerceAtMost(1.006f)
+        val nextAngle = nextT * TOTAL_TURNS * 2.0f * Math.PI.toFloat()
+        val nextRadius = helixRadiusAt(nextT)
         val ncx = nextRadius * cos(nextAngle)
         val ncz = nextRadius * sin(nextAngle)
-        val ncy = nextT * 1.55f
+        val ncy = helixHeightAt(nextT)
 
         val tx = ncx - cx
         val ty = ncy - cy
@@ -126,8 +144,8 @@ class MeshExtruder(
         val by = nz * normTx - nx * normTz
         val bz = nx * normTy - ny * normTx
 
-        // Cream tube cross-section radius tapers slightly towards tip
-        val tubeRadius = 0.16f * (1.0f - 0.45f * t)
+        val tubeRadius = tubeRadiusAt(clampedT)
+        val fluteAmp = if (clampedT > 0.90f) 0.03f else 0.08f
 
         val flavorsToUse = if (activeFlavors.isEmpty()) listOf(Flavor.VANILLA) else activeFlavors
         val numFlavors = flavorsToUse.size
@@ -137,8 +155,8 @@ class MeshExtruder(
         for (seg in 0 until ringSegments) {
             val phi = (seg.toFloat() / ringSegments.toFloat()) * 2.0f * Math.PI.toFloat()
 
-            // Star-shaped nozzle fluting modulation (8 or 6 lobes)
-            val flute = 1.0f + 0.15f * cos(lobes * phi)
+            // Soft nozzle fluting modulation (8 lobes)
+            val flute = 1.0f + fluteAmp * cos(lobes * phi)
             val rCurrent = tubeRadius * flute
 
             val cosPhi = cos(phi)
@@ -149,23 +167,20 @@ class MeshExtruder(
             val ry = cosPhi * ny + sinPhi * by
             val rz = cosPhi * nz + sinPhi * bz
 
-            // Vertex position
             val px = cx + rCurrent * rx
             val py = cy + rCurrent * ry
             val pz = cz + rCurrent * rz
 
-            // Normal vector
+            // Smooth outward normal
             val normLen = sqrt(rx * rx + ry * ry + rz * rz).coerceAtLeast(0.0001f)
             val vnx = rx / normLen
             val vny = ry / normLen
             val vnz = rz / normLen
 
-            // Multi-flavor coloring around cross-section
+            // Multi-flavor ribbon coloring around cross-section
             val flavorIndex = ((phi / (2.0f * Math.PI.toFloat())) * numFlavors).toInt().coerceIn(0, numFlavors - 1)
-            val flavor = flavorsToUse[flavorIndex]
-            val rgb = flavor.rgbFloat
+            val rgb = flavorsToUse[flavorIndex].rgbFloat
 
-            // Write into native array
             vertexBufferData[offset++] = px
             vertexBufferData[offset++] = py
             vertexBufferData[offset++] = pz
